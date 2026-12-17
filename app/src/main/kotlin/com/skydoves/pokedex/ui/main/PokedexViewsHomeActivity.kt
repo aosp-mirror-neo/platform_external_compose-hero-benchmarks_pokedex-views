@@ -36,7 +36,6 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.tracing.Trace
 import androidx.tracing.trace
 import com.skydoves.baserecyclerviewadapter.RecyclerViewPaginator
-import com.skydoves.pokedex.R
 import com.skydoves.pokedex.core.PokedexFeatureFlags
 import com.skydoves.pokedex.core.PokedexFeatureFlags.Keys.POKEDEX_API_URL
 import com.skydoves.pokedex.core.PokedexFeatureFlags.Keys.POKEDEX_ENABLE_SHARED_ELEMENT_TRANSITIONS
@@ -55,7 +54,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-class PokedexViewsHomeActivity : AppCompatActivity(R.layout.activity_main) {
+class PokedexViewsHomeActivity : AppCompatActivity() {
 
     private lateinit var activityMainBinding: ActivityMainBinding
 
@@ -195,6 +194,7 @@ class PokedexViewsHomeActivity : AppCompatActivity(R.layout.activity_main) {
                 }
             this.adapter = this@PokedexViewsHomeActivity.adapter
             layoutManager = GridLayoutManager(this@PokedexViewsHomeActivity, 2)
+            itemAnimator = null
         }
         RecyclerViewPaginator(
                 recyclerView = activityMainBinding.PokedexList,
@@ -212,7 +212,14 @@ class PokedexViewsHomeActivity : AppCompatActivity(R.layout.activity_main) {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.pokemonList.collect { pokemonList -> adapter.submitList(pokemonList) }
+                    viewModel.pokemonList.collect { pokemonList ->
+                        // Ignore the initial empty list while page 0 is loading. Submitting an
+                        // empty list to an empty adapter runs the callback right away and sets
+                        // isLoading to false too early.
+                        if (pokemonList.isNotEmpty() || adapter.currentList.isNotEmpty()) {
+                            adapter.submitList(pokemonList) { viewModel.onPokemonListCommitted() }
+                        }
+                    }
                 }
                 launch {
                     viewModel.toastMessage.filterNotNull().collect { message ->
